@@ -410,7 +410,7 @@ export const INTERJECTED = 'interjected'
  * was cut off and which parts still counted; models called it awkward and asked what it meant. Its
  * whole value is being a string they have seen a great deal of.
  *
- * One line covers every ending, because they are the same event:
+ * User interruptions share this line:
  *
  * - Stopped with work already done. That work stays; rolling back would contradict the screen.
  * - Stopped before the turn produced anything. Then it is not a turn, and the user messages either
@@ -418,6 +418,8 @@ export const INTERJECTED = 'interjected'
  * - Taken over the moment the operator spoke. Stored as `done`, and marked with `INTERJECTED`.
  */
 const INTERRUPT_MESSAGE = '[Request interrupted by user]'
+// The stored error can contain upstream details that do not belong in the prompt.
+const GENERATION_ERROR_MESSAGE = '[Previous response ended early due to an error]'
 
 /**
  * The message a handoff has to splice into a run that is already in flight.
@@ -501,20 +503,17 @@ export function buildModelMessages(input: BuildInput): ModelMessage[] {
     }
 
     const said = assistantMessages(m.parts, protocol, attachments, labeler)
+    // Each reply replaces any earlier note. A note only belongs to the next user message.
+    pending = m.status === 'error' ? GENERATION_ERROR_MESSAGE : null
+    if (said.length === 0 || m.status === 'aborted' || m.error === INTERJECTED) {
+      pending ??= INTERRUPT_MESSAGE
+    }
     if (said.length === 0) {
-      // A turn that said nothing, however it ended — stopped by hand, or handed off the moment the
-      // operator spoke. There is no turn here to put between two user messages, and leaving a gap
-      // would break the alternation Anthropic insists on. Judged by what it produced rather than by
-      // its status, because a handoff finalises a silent turn as `done` and an abort does not.
-      pending = INTERRUPT_MESSAGE
+      // Join the user messages around a silent reply to preserve role alternation.
       joinToPrevious = true
       return
     }
     out.push(...said)
-    // A note belongs to the message right after the turn it describes. Set it or clear it here:
-    // a reply standing between the interruption and the next thing said means the turn was
-    // answered after all, and carrying the note past it marks an innocent message as interrupted.
-    pending = m.status === 'aborted' || m.error === INTERJECTED ? INTERRUPT_MESSAGE : null
   })
 
   return out

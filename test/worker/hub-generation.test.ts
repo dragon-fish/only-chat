@@ -29,6 +29,7 @@ import { sendCommandFor } from '@/client/stores/sync'
 import type { Message, ConversationParams } from '@/shared/models'
 import type { ModelMetadata } from '@/shared/model-metadata'
 import type { Part } from '@/shared/parts'
+import type { SendCommand } from '@/shared/ws'
 import type { UserHub } from '@/server/index'
 import { connect, type WsHarness } from './ws-helper'
 import { deepseekReasoningItem, deepseekResponsesStream } from '../fixtures/deepseek-responses-stream'
@@ -1233,13 +1234,51 @@ describe('generation', () => {
     expect(rows[1]!.parts.length).toBeGreaterThan(0)
   })
 
-  it('reports provider errors as status error', async () => {
+  it.each([
+    { stage: 'before text', partialText: null },
+    { stage: 'after partial text', partialText: 'The first half' },
+  ])('reports a provider error and explains it to the next turn ($stage)', async ({ partialText }) => {
     const providerId = await seedProvider()
-    await installMock(() => new MockLanguageModelV4({ doStream: async () => { throw new Error('boom 401') } }))
+    let fail = true
+    const providerError = new Error('upstream diagnostic')
+    const created = await installMock(() => new MockLanguageModelV4({
+      doStream: async () => {
+        let chunks = STREAM
+        if (fail) {
+          if (partialText === null) throw providerError
+          chunks = [
+            { type: 'stream-start', warnings: [] },
+            { type: 'text-start', id: 'partial' },
+            { type: 'text-delta', id: 'partial', delta: partialText },
+            { type: 'error', error: providerError },
+          ]
+        }
+        return { stream: simulateReadableStream({ chunks, chunkDelayInMs: null, initialDelayInMs: null }) }
+      },
+    }))
     const c = await connect(await seedTestUser())
-    c.ws.send(JSON.stringify({ type: 'send', conversation_id: null, parent_id: null, parts: [{ type: 'text', text: 'x' }], provider_id: providerId, model_id: 'mock-1' }))
+    const question: Part = { type: 'text', text: 'Write a paragraph' }
+    const followUp: Part = { type: 'text', text: '继续' }
+    const note = { type: 'text', text: '[Previous response ended early due to an error]' }
+    const send = (part: Part, conversation_id: number | null = null, parent_id: number | null = null) => c.ws.send(JSON.stringify({
+      type: 'send', conversation_id, parent_id, parts: [part], provider_id: providerId, model_id: 'mock-1',
+    } satisfies SendCommand))
+    send(question)
     const done = await c.next('message.done')
-    expect(done).toMatchObject({ status: 'error', error: expect.stringContaining('boom 401') })
+    if (done.type !== 'message.done') throw new Error('expected message.done')
+    expect(done).toMatchObject({ status: 'error', error: providerError.message })
+
+    fail = false
+    send(followUp, conversationIdOf(c), done.message_id)
+    expect(await c.nextAfter('message.done', 2)).toMatchObject({ status: 'done' })
+    const history = created[1]!.doStreamCalls[0]!.prompt.filter(message => message.role !== 'system')
+    expect(history).toEqual(partialText === null ? [
+      { role: 'user', content: [question, note, followUp] },
+    ] : [
+      { role: 'user', content: [question] },
+      { role: 'assistant', content: [{ type: 'text', text: partialText }] },
+      { role: 'user', content: [note, followUp] },
+    ])
   })
 })
 
