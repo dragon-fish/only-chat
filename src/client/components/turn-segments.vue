@@ -48,9 +48,12 @@ function openImage(key: string) {
       v-if="segment.kind === 'reasoning'" :text="segment.text"
       :duration-ms="segment.durationMs" :tokens="segment.tokens"
       :active="segment.key === activeSegmentKey")
+    //- node-virtual off: in chat mode markstream virtualizes a final message past 50 top-level
+    //- nodes, and its window never follows our scroll container — the tail stays a blank spacer.
+    //- The message list already skips offscreen messages with content-visibility.
     MarkdownRender(
       v-else-if="segment.kind === 'text'"
-      mode="chat" :custom-id="CHAT_MARKDOWN_ID" :content="segment.markdown"
+      mode="chat" :custom-id="CHAT_MARKDOWN_ID" :content="segment.markdown" :node-virtual="false"
       :final="!streaming || segment.key !== activeSegmentKey" :smooth-streaming="false" :fade="true"
       :is-dark="isDark" :code-block-props="codeBlockProps")
     ToolPartRenderer(

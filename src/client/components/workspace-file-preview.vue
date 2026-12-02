@@ -153,7 +153,7 @@ ResponsiveOverlay(
     p.mb-3(class="text-muted-foreground text-xs") {{ target?.kind === 'asset' ? target.mime : '' }}
     //- Source, never executed by the app itself.
     MarkdownRender(
-      mode="chat" :content="markdown" :final="true" :smooth-streaming="false"
+      mode="chat" :content="markdown" :final="true" :smooth-streaming="false" :node-virtual="false"
       :is-dark="resolvedTheme === 'dark'" :code-block-props="codeBlockProps")
   .flex.flex-col.gap-2(v-else-if="loading || !record")
     Skeleton(class="h-4 w-48")
@@ -170,7 +170,7 @@ ResponsiveOverlay(
     //- survive it, so a file is no more dangerous to read than the reply that wrote it.
     MarkdownRender(
       v-if="kind === 'markdown' && view === 'rendered'" mode="chat" :content="content"
-      :final="true" :smooth-streaming="false" :is-dark="resolvedTheme === 'dark'"
+      :final="true" :smooth-streaming="false" :node-virtual="false" :is-dark="resolvedTheme === 'dark'"
       :code-block-props="codeBlockProps")
     //- Sandboxed without `allow-same-origin`: the page gets an opaque origin, so it cannot read
     //- this app's cookies or reach into the parent. It still runs code a model wrote.
@@ -181,7 +181,7 @@ ResponsiveOverlay(
       :title="`${record.relativePath} 预览`")
     //- Source, never executed by the app itself.
     MarkdownRender(
-      v-else mode="chat" :content="markdown" :final="true" :smooth-streaming="false"
+      v-else mode="chat" :content="markdown" :final="true" :smooth-streaming="false" :node-virtual="false"
       :is-dark="resolvedTheme === 'dark'" :code-block-props="codeBlockProps")
   template(#footer)
     .flex.flex-wrap.items-center.justify-end.gap-2
