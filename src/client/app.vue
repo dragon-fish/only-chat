@@ -10,6 +10,7 @@ import { useConfigStore } from '@/client/stores/config'
 import { useAuthStore } from '@/client/stores/auth'
 import { authClient } from '@/client/lib/auth-client'
 import { Toaster } from '@/client/ui/sonner'
+import UpdateDialog from '@/client/components/update-dialog.vue'
 import type { ClientPluginHost } from '@/client/plugins/host'
 
 const sync = useSyncStore()
@@ -73,4 +74,5 @@ RouterView(v-if="guestOnly")
 AppShell(v-else)
   RouterView
 Toaster(:theme="resolvedTheme" position="top-right" close-button rich-colors)
+UpdateDialog
 </template>
