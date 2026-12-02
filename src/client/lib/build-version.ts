@@ -1,4 +1,4 @@
-import { toast } from 'vue-sonner'
+import { ref } from 'vue'
 import { BUILD_HEADER } from '@/shared/build'
 
 /**
@@ -10,22 +10,16 @@ import { BUILD_HEADER } from '@/shared/build'
 
 const CLIENT_BUILD = import.meta.env.BUILD_VERSION ?? 'dev'
 
-let shown = false
-
-function promptReload(): void {
-  if (shown) return
-  shown = true
-  toast.warning('有新版本啦', {
-    description: '点击刷新按钮，立即体验最新功能',
-    duration: Infinity,
-    action: { label: '刷新', onClick: () => location.reload() },
-  })
-}
+/**
+ * Set once the Worker runs another build; `update-dialog.vue` then blocks the page until it reloads. A
+ * dialog, not a toast: a toast was easy to miss, and an outdated page keeps failing in ways that look like bugs.
+ */
+export const serverOutdated = ref(false)
 
 /** Compares the Worker's build to this page's. 'dev' never compares. */
 export function noticeServerBuild(server: string | undefined): void {
   if (!server || server === 'dev' || CLIENT_BUILD === 'dev' || server === CLIENT_BUILD) return
-  promptReload()
+  serverOutdated.value = true
 }
 
 /**
