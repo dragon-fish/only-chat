@@ -11,8 +11,11 @@ import type { Usage } from '@/shared/models'
 const props = defineProps<{
   usage: Usage | 'pending'
   limit: number
-  /** The conversation's spend so far; `incomplete` when some replies carry no cost. */
-  spent?: { total: number, incomplete: boolean } | null
+  /**
+   * The conversation's spend so far over every branch (retries included), and over the branch on
+   * screen. `incomplete` when some replies carry no cost.
+   */
+  spent?: { total: number, incomplete: boolean, branch: { total: number, incomplete: boolean } | null } | null
 }>()
 const isDesktop = useMediaQuery('(min-width: 768px)')
 const open = ref(false)
@@ -73,7 +76,13 @@ const percentages = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 
       </p>
       <p v-if="spent" class="mt-1 whitespace-nowrap text-xs tabular-nums">
         本会话花费 {{ formatUsd(spent.total) }}{{ spent.incomplete ? '+' : '' }}
-        <span v-if="spent.incomplete" class="text-muted-foreground">· 部分回复无价格</span>
+        <span v-if="spent.branch" class="text-muted-foreground">· 当前分支 {{ formatUsd(spent.branch.total) }}{{ spent.branch.incomplete ? '+' : '' }}</span>
+      </p>
+      <p v-if="spent?.incomplete" class="whitespace-nowrap text-xs text-muted-foreground">
+        含重试与其他分支；带 + 表示部分回复无价格
+      </p>
+      <p v-else-if="spent" class="whitespace-nowrap text-xs text-muted-foreground">
+        含重试与其他分支
       </p>
     </component>
   </component>

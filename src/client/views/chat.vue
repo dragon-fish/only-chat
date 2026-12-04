@@ -211,7 +211,8 @@ const contextUsage = computed(() => {
 })
 const spent = computed(() => {
   const loaded = sid.value === null ? undefined : sync.messages.get(sid.value)
-  return loaded ? conversationCost(loaded.values()) : null
+  const all = loaded ? conversationCost(loaded.values()) : null
+  return all ? { ...all, branch: conversationCost(path.value) } : null
 })
 // While the config is still loading nothing is known to be unavailable, so sending stays possible.
 const modelAvailable = computed(() => !config.loaded || config.isAvailable(effective.value.model))
