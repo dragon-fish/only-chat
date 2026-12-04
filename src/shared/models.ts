@@ -253,6 +253,7 @@ export const ModelListMetadataSchema = ModelMetadataSchema.pick({
   modalities: true,
   limit: true,
   interleaved: true,
+  cost: true,
 })
 export type ModelListMetadata = z.infer<typeof ModelListMetadataSchema>
 
