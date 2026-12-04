@@ -6,7 +6,8 @@ import { ModelListSnapshotSchema, type ModelListItem, type ModelListSnapshot } f
 
 const CACHE_TTL_SECONDS = 7 * 24 * 60 * 60
 const CACHE_WARNING_BYTES = 20 * 1024 * 1024
-const CACHE_SCHEMA_VERSION = 1
+// Bump whenever the list projection gains a field: an old snapshot still parses, just without it.
+const CACHE_SCHEMA_VERSION = 2
 const pendingFills = new Map<string, Promise<ModelListSnapshot>>()
 
 export function bumpModelListRevisions(db: DB, userId: number, providerId: number) {
@@ -19,8 +20,8 @@ export function bumpModelListRevisions(db: DB, userId: number, providerId: numbe
 }
 
 function listMetadata(metadata: ModelRow['metadata_resolved']): ModelListItem['metadata'] {
-  const { name, family, reasoning, reasoning_options, tool_call, modalities, limit, interleaved } = metadata
-  return Object.fromEntries(Object.entries({ name, family, reasoning, reasoning_options, tool_call, modalities, limit, interleaved })
+  const { name, family, reasoning, reasoning_options, tool_call, modalities, limit, interleaved, cost } = metadata
+  return Object.fromEntries(Object.entries({ name, family, reasoning, reasoning_options, tool_call, modalities, limit, interleaved, cost })
     .filter(([, value]) => value !== undefined)) as ModelListItem['metadata']
 }
 
