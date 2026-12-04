@@ -73,6 +73,7 @@ HoverCard(:open-delay="150" :close-delay="100" :enable-touch="true")
           .flex.items-center.justify-between
             span.text-muted-foreground 估算花费（按生成时 API 单价）
             span.font-semibold.tabular-nums {{ formatUsd(usage.cost.total) }}
+          p.mt-1.text-muted-foreground 仅供估算，可能与实际计费不符
           dl.mt-2.grid.grid-cols-4.gap-2.tabular-nums
             div
               dt.text-muted-foreground 输入
