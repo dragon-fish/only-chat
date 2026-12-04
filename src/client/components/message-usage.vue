@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { messageUsageMetrics } from '@/client/lib/ui-models'
+import { formatUsd, messageUsageMetrics } from '@/client/lib/ui-models'
 import { ChevronDownIcon } from '@lucide/vue'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/client/ui/collapsible'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/client/ui/hover-card'
@@ -41,6 +41,9 @@ HoverCard(:open-delay="150" :close-delay="100" :enable-touch="true")
       span {{ count(usage.prompt) }} ↑
       span ·
       span {{ count(usage.completion) }} ↓
+      template(v-if="usage.cost")
+        span ·
+        span {{ formatUsd(usage.cost.total) }}
       template(v-if="metrics.cachedPercent !== null")
         span.hidden(class="md:inline") ({{ percent(metrics.cachedPercent) }} cached)
       template(v-if="metrics.tokensPerSecond !== null")
@@ -65,6 +68,24 @@ HoverCard(:open-delay="150" :close-delay="100" :enable-touch="true")
         .rounded-lg.border.bg-muted.p-2(class="bg-muted/45")
           .text-xs.text-muted-foreground 生成 (TPS)
           .mt-1.text-base.font-semibold.tabular-nums {{ metrics.tokensPerSecond === null ? '未报告' : count(metrics.tokensPerSecond) }}
+      template(v-if="usage.cost")
+        .rounded-lg.border.p-2.text-xs(class="bg-muted/45")
+          .flex.items-center.justify-between
+            span.text-muted-foreground 估算花费（按生成时 API 单价）
+            span.font-semibold.tabular-nums {{ formatUsd(usage.cost.total) }}
+          dl.mt-2.grid.grid-cols-4.gap-2.tabular-nums
+            div
+              dt.text-muted-foreground 输入
+              dd(class="mt-0.5") {{ formatUsd(usage.cost.input) }}
+            div
+              dt.text-muted-foreground 缓存读
+              dd(class="mt-0.5") {{ formatUsd(usage.cost.cache_read) }}
+            div
+              dt.text-muted-foreground 缓存写
+              dd(class="mt-0.5") {{ formatUsd(usage.cost.cache_write) }}
+            div
+              dt.text-muted-foreground 输出
+              dd(class="mt-0.5") {{ formatUsd(usage.cost.output) }}
       Separator
       dl.grid.grid-cols-2.gap-x-6.gap-y-3.text-xs
         div
@@ -73,6 +94,9 @@ HoverCard(:open-delay="150" :close-delay="100" :enable-touch="true")
         div
           dt.text-muted-foreground 缓存读取
           dd.mt-1.tabular-nums {{ tokenCount(usage.cached) }}
+        div(v-if="usage.cache_write !== undefined")
+          dt.text-muted-foreground 缓存写入
+          dd.mt-1.tabular-nums {{ tokenCount(usage.cache_write) }}
         div
           dt.text-muted-foreground 缓存占比
           dd.mt-1.tabular-nums {{ metrics.cachedPercent === null ? '未报告' : percent(metrics.cachedPercent) }}
@@ -100,4 +124,5 @@ HoverCard(:open-delay="150" :close-delay="100" :enable-touch="true")
                 span.text-muted-foreground ·
                 span {{ count(step.completion) }} ↓
                 span.ml-auto.text-muted-foreground(v-if="step.cached !== undefined && step.prompt") {{ percent(step.cached / step.prompt * 100) }} cached
+                span.w-16.text-right(v-if="step.cost !== undefined" :class="{ 'ml-auto': step.cached === undefined || !step.prompt }") {{ formatUsd(step.cost) }}
 </template>

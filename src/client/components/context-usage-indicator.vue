@@ -1,14 +1,19 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
-import { compactTokenCount as compact, messageContextUsage } from '@/client/lib/ui-models'
+import { compactTokenCount as compact, formatUsd, messageContextUsage } from '@/client/lib/ui-models'
 import { Button } from '@/client/ui/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/client/ui/hover-card'
 import { Popover, PopoverContent, PopoverTrigger } from '@/client/ui/popover'
 import type { Usage } from '@/shared/models'
 
 /** `'pending'`: compacted, and nothing has measured the new context yet. */
-const props = defineProps<{ usage: Usage | 'pending', limit: number }>()
+const props = defineProps<{
+  usage: Usage | 'pending'
+  limit: number
+  /** The conversation's spend so far; `incomplete` when some replies carry no cost. */
+  spent?: { total: number, incomplete: boolean } | null
+}>()
 const isDesktop = useMediaQuery('(min-width: 768px)')
 const open = ref(false)
 const pending = computed(() => props.usage === 'pending')
@@ -32,6 +37,7 @@ const percentages = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 
         variant="ghost"
         size="icon-xs"
         class="size-10 md:size-6"
+        :class="spent ? 'md:w-auto md:gap-1 md:px-1' : undefined"
         :aria-label="pending ? '上下文用量待测量' : '查看上下文用量'"
       >
         <svg aria-hidden="true" viewBox="0 0 20 20" class="size-4 -rotate-90">
@@ -49,6 +55,7 @@ const percentages = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 
             :class="pending ? 'text-muted-foreground' : tone"
           />
         </svg>
+        <span v-if="spent" class="hidden text-xs tabular-nums text-muted-foreground md:inline">{{ formatUsd(spent.total) }}{{ spent.incomplete ? '+' : '' }}</span>
       </Button>
     </component>
     <component
@@ -63,6 +70,10 @@ const percentages = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 
       </p>
       <p v-else-if="context" class="whitespace-nowrap text-xs tabular-nums">
         上下文用量 {{ compact(context.used) }} / {{ compact(context.limit) }} ({{ percentages.format(context.percent) }}%)
+      </p>
+      <p v-if="spent" class="mt-1 whitespace-nowrap text-xs tabular-nums">
+        本会话花费 {{ formatUsd(spent.total) }}{{ spent.incomplete ? '+' : '' }}
+        <span v-if="spent.incomplete" class="text-muted-foreground">· 部分回复无价格</span>
       </p>
     </component>
   </component>

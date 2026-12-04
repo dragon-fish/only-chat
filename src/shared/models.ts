@@ -19,15 +19,34 @@ export const StepUsageSchema = z.object({
   prompt: z.number().optional(),
   completion: z.number().optional(),
   cached: z.number().optional(),
+  /** Tokens written to the provider's prompt cache; part of `prompt`, like `cached`. */
+  cache_write: z.number().optional(),
   reasoning: z.number().optional(),
+  /** USD for this round trip, frozen when the turn finished. Absent when the model had no price. */
+  cost: z.number().nonnegative().optional(),
 })
 export type StepUsage = z.infer<typeof StepUsageSchema>
+
+export const UsageCostSchema = z.object({
+  total: z.number().nonnegative(),
+  input: z.number().nonnegative(),
+  cache_read: z.number().nonnegative(),
+  cache_write: z.number().nonnegative(),
+  output: z.number().nonnegative(),
+})
+export type UsageCost = z.infer<typeof UsageCostSchema>
 
 export const UsageSchema = z.object({
   prompt: z.number().optional(),
   completion: z.number().optional(),
   cached: z.number().optional(),
+  cache_write: z.number().optional(),
   reasoning: z.number().optional(),
+  /**
+   * USD by billing category, summed over every step, priced with the model's rates when the turn
+   * finished. Never recomputed: a later price change must not rewrite what a turn cost.
+   */
+  cost: UsageCostSchema.optional(),
   time_to_first_token_ms: z.number().nonnegative().optional(),
   generation_duration_ms: z.number().nonnegative().optional(),
   total_duration_ms: z.number().nonnegative().optional(),

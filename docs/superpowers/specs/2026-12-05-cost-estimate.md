@@ -16,7 +16,7 @@
    Rejected：前端按当前单价实时算 — 历史金额会随价格变动漂移。
 2. 旧消息没有 `usage.cost` 就不显示金额，不回填、不估算。
    Why：用户选择纯冻结方案。
-3. 逐次往返（step）计价再求和，step 的分档按该 step 的输入 token 数选：`tiers` 取 `size` 不超过输入数的最高档，否则输入超过 200k 用 `context_over_200k`，否则基础价。档内缺的字段回落到基础价。
+3. 逐次往返（step）计价再求和，step 的分档按该 step 的输入 token 数选：`tiers` 取输入数超过其 `size` 的最高档，否则输入超过 200k 用 `context_over_200k`，否则基础价。档内缺的字段回落到基础价。
    Why：分层价按单次请求的上下文长度计费，一轮里的多次往返长度不同。
 4. 计价公式（单价为每百万 token 美元）：
    - 未缓存输入 = prompt − cached − cache_write，按 `input`

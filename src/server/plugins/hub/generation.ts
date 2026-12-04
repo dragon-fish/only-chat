@@ -14,6 +14,7 @@ import { PartAccumulator } from '../llm/accumulator'
 import { logLifecycle, partsBytes } from './lifecycle-log'
 import { buildModelMessages, buildProviderOptions, carriesToolResultImages, INTERJECTED, interjectedUserMessage, requiredAttachmentIds, toolAttachmentsMessage, toolDeliveredAttachmentIds, type AttachmentInput } from '../llm/messages'
 import { generationDurationMs, toStepUsage, toUsage, type GenerationStepPerformance } from '../llm/usage'
+import { priceUsage } from '@/shared/cost'
 import type { Hub, InflightJob } from './index'
 import {
   resolveEffectiveConfig,
@@ -720,12 +721,14 @@ async function generate(hub: Hub, target: Target, shell: Message, leafMessageId:
         continue
       }
       if (part.type === 'finish') {
-        usage = toUsage(part.totalUsage, {
+        const counted = toUsage(part.totalUsage, {
           requestStartedAt,
           firstTokenAt,
           finishedAt: performance.now(),
           generationDurationMs: generationDurationMs(stepPerformance),
         }, stepUsage)
+        // Priced now, with today's rates, and stored as is: a later price change must not rewrite it.
+        usage = counted && priceUsage(counted, target.model.metadata_resolved.cost)
         // The line worth reading at a glance: what the turn cost, summed over every step it took.
         console.info({
           message: [
@@ -734,6 +737,7 @@ async function generate(hub: Hub, target: Target, shell: Message, leafMessageId:
             `model=${trace.modelId}`, `steps=${stepPerformance.length}`,
             `prompt=${usage?.prompt ?? '-'}`, `cached=${usage?.cached ?? '-'}`,
             `completion=${usage?.completion ?? '-'}`, `reasoning=${usage?.reasoning ?? '-'}`,
+            `cost_usd=${usage?.cost?.total ?? '-'}`,
           ].join(' '),
           event: 'llm.generation.usage', ...trace, steps: stepPerformance.length,
           usage, rawUsage: part.totalUsage.raw ?? null,

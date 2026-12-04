@@ -146,6 +146,32 @@ export function sortModelEntries(
   })
 }
 
+const usdSmall = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumSignificantDigits: 3 })
+const usdLarge = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/** A turn usually costs fractions of a cent, so below a dollar the digits that matter are significant ones. */
+export function formatUsd(value: number): string {
+  if (value === 0) return '$0'
+  return value >= 1 ? usdLarge.format(value) : usdSmall.format(value)
+}
+
+/**
+ * What a conversation has cost: every priced reply, on every branch — a reply left behind was paid
+ * for all the same. `incomplete` when some reply reported usage but no cost (recorded before costs
+ * were kept, or a model without a price). Null when no reply carries a cost.
+ */
+export function conversationCost(messages: Iterable<Message>): { total: number, incomplete: boolean } | null {
+  let total = 0
+  let priced = false
+  let incomplete = false
+  for (const message of messages) {
+    if (message.role !== 'assistant' || !message.usage) continue
+    if (message.usage.cost) { total += message.usage.cost.total; priced = true }
+    else incomplete = true
+  }
+  return priced ? { total, incomplete } : null
+}
+
 export function messageUsageMetrics(usage: Usage): { cachedPercent: number | null, tokensPerSecond: number | null } {
   return {
     cachedPercent: usage.cached !== undefined && usage.prompt !== undefined && usage.prompt > 0
