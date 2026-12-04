@@ -29,6 +29,8 @@ const tone = computed(() => {
   if (percent >= 60) return 'text-warning'
   return 'text-success'
 })
+/** The branch on screen is what the next reply builds on, so it is the figure shown at a glance. */
+const shown = computed(() => props.spent ? props.spent.branch ?? props.spent : null)
 const percentages = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
 </script>
 
@@ -58,7 +60,7 @@ const percentages = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 
             :class="pending ? 'text-muted-foreground' : tone"
           />
         </svg>
-        <span v-if="spent" class="hidden text-xs tabular-nums text-muted-foreground md:inline">{{ formatUsd(spent.total) }}{{ spent.incomplete ? '+' : '' }}</span>
+        <span v-if="spent && shown" class="hidden text-xs tabular-nums text-muted-foreground md:inline">{{ formatUsd(shown.total) }}{{ shown.incomplete ? '+' : '' }}</span>
       </Button>
     </component>
     <component
@@ -74,16 +76,17 @@ const percentages = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 
       <p v-else-if="context" class="whitespace-nowrap text-xs tabular-nums">
         上下文用量 {{ compact(context.used) }} / {{ compact(context.limit) }} ({{ percentages.format(context.percent) }}%)
       </p>
-      <p v-if="spent" class="mt-1 whitespace-nowrap text-xs tabular-nums">
-        本会话花费 {{ formatUsd(spent.total) }}{{ spent.incomplete ? '+' : '' }}
-        <span v-if="spent.branch" class="text-muted-foreground">· 当前分支 {{ formatUsd(spent.branch.total) }}{{ spent.branch.incomplete ? '+' : '' }}</span>
-      </p>
-      <p v-if="spent?.incomplete" class="whitespace-nowrap text-xs text-muted-foreground">
-        含重试与其他分支；带 + 表示部分回复无价格
-      </p>
-      <p v-else-if="spent" class="whitespace-nowrap text-xs text-muted-foreground">
-        含重试与其他分支
-      </p>
+      <template v-if="spent">
+        <p v-if="spent.branch" class="mt-1 whitespace-nowrap text-xs tabular-nums">
+          当前分支花费 {{ formatUsd(spent.branch.total) }}{{ spent.branch.incomplete ? '+' : '' }}
+        </p>
+        <p class="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+          会话总花费 {{ formatUsd(spent.total) }}{{ spent.incomplete ? '+' : '' }} · 含重试与其他分支
+        </p>
+        <p v-if="spent.incomplete" class="whitespace-nowrap text-xs text-muted-foreground">
+          带 + 表示部分回复无价格
+        </p>
+      </template>
     </component>
   </component>
 </template>
