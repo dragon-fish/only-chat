@@ -66,7 +66,7 @@ export function usageFromSteps(steps: readonly StepUsage[]): Usage | null {
     ? steps.reduce((total, step) => total + (step[key] ?? 0), 0)
     : undefined
   const out: Usage = { steps: [...steps] }
-  for (const key of ['prompt', 'completion', 'cached', 'reasoning'] as const) {
+  for (const key of ['prompt', 'completion', 'cached', 'cache_write', 'reasoning'] as const) {
     const value = sum(key)
     if (value !== undefined) out[key] = value
   }

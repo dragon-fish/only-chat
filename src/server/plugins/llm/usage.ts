@@ -34,6 +34,7 @@ export function toStepUsage(u: LanguageModelUsage | undefined): StepUsage {
   if (u.inputTokens !== undefined) out.prompt = u.inputTokens
   if (u.outputTokens !== undefined) out.completion = u.outputTokens
   if (u.inputTokenDetails?.cacheReadTokens !== undefined) out.cached = u.inputTokenDetails.cacheReadTokens
+  if (u.inputTokenDetails?.cacheWriteTokens !== undefined) out.cache_write = u.inputTokenDetails.cacheWriteTokens
   if (u.outputTokenDetails?.reasoningTokens !== undefined) out.reasoning = u.outputTokenDetails.reasoningTokens
   return out
 }
@@ -46,6 +47,7 @@ export function toUsage(u: LanguageModelUsage | undefined, timing?: UsageTiming,
   if (u.inputTokens !== undefined) out.prompt = u.inputTokens
   if (u.outputTokens !== undefined) out.completion = u.outputTokens
   if (u.inputTokenDetails?.cacheReadTokens !== undefined) out.cached = u.inputTokenDetails.cacheReadTokens
+  if (u.inputTokenDetails?.cacheWriteTokens !== undefined) out.cache_write = u.inputTokenDetails.cacheWriteTokens
   if (u.outputTokenDetails?.reasoningTokens !== undefined) out.reasoning = u.outputTokenDetails.reasoningTokens
   if (timing) {
     out.total_duration_ms = Math.max(0, timing.finishedAt - timing.requestStartedAt)

@@ -125,6 +125,20 @@ function titleFromId(id: string): string {
     .join(' ')
 }
 
+/**
+ * The Lab's own list price for a model no operator entry covers. A gateway's real price may differ
+ * (a subscription relay has none at all); it is taken anyway so usage can show an estimate, and the
+ * UI labels every cost as an estimate. Nothing else falls back this way: limits, provider quirks and
+ * status stay operator-only.
+ */
+function officialCost(matched: ReturnType<typeof matchCatalogModel>, catalog: ModelCatalog): ModelMetadata {
+  const hit = matched.labProvider ?? matched.globalModel
+  if (!hit) return {}
+  const id = hit === matched.labProvider ? hit.modelId : hit.modelId.slice(hit.modelId.indexOf('/') + 1)
+  const cost = catalog.providers[hit.providerId]?.models[id]?.cost
+  return cost ? { cost } : {}
+}
+
 export function resolveModelMetadata({
   providerId,
   modelId,
@@ -145,6 +159,7 @@ export function resolveModelMetadata({
         CONSERVATIVE_MODEL_METADATA,
         matched.globalModel ? catalogMetadata(matched.globalModel.model) : {},
         matched.labProvider ? labProviderFallback(matched.labProvider.model) : {},
+        officialCost(matched, catalog),
         providerMetadata,
         metadataOverride,
       )

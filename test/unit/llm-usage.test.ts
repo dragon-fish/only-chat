@@ -9,7 +9,7 @@ describe('toUsage', () => {
       outputTokens: 5,
       outputTokenDetails: { textTokens: 3, reasoningTokens: 2 },
       totalTokens: 15,
-    })).toEqual({ prompt: 10, completion: 5, cached: 2, reasoning: 2 })
+    })).toEqual({ prompt: 10, completion: 5, cached: 2, cache_write: 0, reasoning: 2 })
   })
 
   it('keeps undefined for unreported fields and 0 for reported zeros', () => {

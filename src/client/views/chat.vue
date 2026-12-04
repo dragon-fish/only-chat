@@ -26,7 +26,7 @@ import { takeHandoff } from '@/client/lib/new-conversation-handoff'
 import { USER_MESSAGE_SENDER, type UserMessageSender } from '@/client/lib/user-message-sender'
 import { pendingHumanCalls } from '@/client/components/tool-part-renderer'
 import { pluginManifests } from '@/client/plugins/loaders'
-import { projectPresentation, conversationPath, canonicalConversationPath, latestAssistantContextUsage } from '@/client/lib/ui-models'
+import { projectPresentation, conversationPath, canonicalConversationPath, latestAssistantContextUsage, conversationCost } from '@/client/lib/ui-models'
 import {
   choiceFromParams, DISCONNECTED_MESSAGE, effectiveModelFor, modelOverrideAfterPick, nextSendState,
   optimisticUserMessage, paramsFromFields, sendCommandFor, conversationFormFrom, conversationSettingSources, useSyncStore,
@@ -208,6 +208,11 @@ const contextUsage = computed(() => {
   if (!model || limit === undefined) return null
   const usage = latestAssistantContextUsage(path.value, model)
   return usage ? { usage, limit } : null
+})
+const spent = computed(() => {
+  const loaded = sid.value === null ? undefined : sync.messages.get(sid.value)
+  const all = loaded ? conversationCost(loaded.values()) : null
+  return all ? { ...all, branch: conversationCost(path.value) } : null
 })
 // While the config is still loading nothing is known to be unavailable, so sending stays possible.
 const modelAvailable = computed(() => !config.loaded || config.isAvailable(effective.value.model))
@@ -654,7 +659,7 @@ ResizablePanelGroup(direction="horizontal" class="h-full")
             :supported="toolsSupported" :enabled="toolsEnabled" @update:enabled="onToolsEnabledChange"
             @update:model-value="onToolsChange")
         template(#controls)
-          ContextUsageIndicator(v-if="contextUsage" :usage="contextUsage.usage" :limit="contextUsage.limit")
+          ContextUsageIndicator(v-if="contextUsage" :usage="contextUsage.usage" :limit="contextUsage.limit" :spent="spent")
           ReasoningControl(
             :metadata="metadata" :active="activeReasoning"
             :overridden="form.reasoning !== 'inherit'" :no-model="entry === undefined"

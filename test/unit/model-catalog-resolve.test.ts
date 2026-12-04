@@ -97,7 +97,7 @@ describe('resolveModelMetadata', () => {
     })
   })
 
-  it('adds only the safe Lab-provider subset over global model facts', () => {
+  it('adds only the safe Lab-provider subset and the Lab\'s list price over global model facts', () => {
     const resolved = resolveModelMetadata({
       providerId: null,
       modelId: 'deepseek/deepseek-v4-flash',
@@ -114,6 +114,7 @@ describe('resolveModelMetadata', () => {
       interleaved: { field: 'reasoning_content' },
       modalities: { input: ['text'], output: ['text'] },
       limit: { context: 128_000, output: 8_000 },
+      cost: { input: 0.14, output: 0.28 },
       status: 'beta',
     })
     expect(resolved.matches).toEqual({
@@ -121,6 +122,14 @@ describe('resolveModelMetadata', () => {
       lab: { provider_id: 'deepseek', model_id: 'deepseek-v4-flash', kind: 'exact' },
       global: { provider_id: 'deepseek', model_id: 'deepseek/deepseek-v4-flash', kind: 'exact' },
     })
+  })
+
+  it('prices a gateway-namespaced model at its Lab\'s list price through the global match', () => {
+    const resolved = resolveModelMetadata({ providerId: null, modelId: 'relay/deepseek-v4-flash', catalog })
+    expect(resolved.matches.global).toEqual({ provider_id: 'deepseek', model_id: 'deepseek/deepseek-v4-flash', kind: 'basename' })
+    expect(resolved.metadata.cost).toEqual({ input: 0.14, output: 0.28 })
+    // Only the price falls back; operator-only facts stay the global ones.
+    expect(resolved.metadata.limit).toEqual({ context: 128_000, output: 8_000 })
   })
 
   it('lets explicit false overrides replace inherited booleans', () => {
