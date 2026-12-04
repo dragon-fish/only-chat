@@ -809,7 +809,8 @@ async function generate(hub: Hub, target: Target, shell: Message, leafMessageId:
       if (acc.parts.length > 0) {
         status = 'done'
         error = null
-        usage = usageFromSteps(stepUsage)
+        const counted = usageFromSteps(stepUsage)
+        usage = counted && priceUsage(counted, target.model.metadata_resolved.cost)
       }
     }
   }

@@ -1,6 +1,6 @@
 import type { CatalogProviderSummary, ModelRef } from '@/shared/api'
 import type { ModelListItem, ModelQuery, Project, ProviderWithInterfaces, Conversation, Message, Usage } from '@/shared/models'
-import { lastCheckpointIndex } from '@/shared/checkpoint'
+import { checkpointOf, lastCheckpointIndex } from '@/shared/checkpoint'
 
 export type EnabledModelEntry = {
   provider: ProviderWithInterfaces
@@ -165,7 +165,8 @@ export function conversationCost(messages: Iterable<Message>): { total: number, 
   let priced = false
   let incomplete = false
   for (const message of messages) {
-    if (message.role !== 'assistant' || !message.usage) continue
+    // A checkpoint's usage is its summary call, which is not priced (spec: compaction is out of scope).
+    if (message.role !== 'assistant' || !message.usage || checkpointOf(message)) continue
     if (message.usage.cost) { total += message.usage.cost.total; priced = true }
     else incomplete = true
   }
