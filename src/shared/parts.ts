@@ -150,3 +150,19 @@ export function stripToolAttachments(output: unknown): unknown {
 export function isNotificationOnly(parts: readonly Part[]): boolean {
   return parts.length > 0 && parts.every(part => part.type === 'task_notification')
 }
+
+/**
+ * A part as clients receive it. `providerOptions` is provider state — thought signatures, encrypted
+ * reasoning, item ids — that only the server reads, to replay it upstream; it can run to kilobytes
+ * per step. Clients never send assistant parts back, so stripping it loses nothing.
+ */
+export function clientPart(part: Part): Part {
+  if (!('providerOptions' in part) || part.providerOptions === undefined) return part
+  const { providerOptions: _, ...rest } = part
+  return rest as Part
+}
+
+/** A message with its parts as clients receive them; see `clientPart`. */
+export function clientMessage<T extends { parts: Part[] }>(message: T): T {
+  return { ...message, parts: message.parts.map(clientPart) }
+}

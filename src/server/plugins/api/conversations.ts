@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { authUserId, type ApiEnv } from './auth'
 import { getConversation, listMessages, listConversations, toMessage } from '../hub/conversations'
 import { parseId } from './params'
+import { clientMessage } from '@/shared/parts'
 
 export function conversationRoutes(ctx: Context) {
   const r = new Hono<ApiEnv>()
@@ -16,7 +17,7 @@ export function conversationRoutes(ctx: Context) {
     const s = await getConversation(ctx.db.orm, id, userId)
     if (!s) return c.json({ error: 'not found' }, 404)
     const rows = await listMessages(ctx.db.orm, id, userId)
-    return c.json(rows.map((row) => toMessage(row)))
+    return c.json(rows.map((row) => clientMessage(toMessage(row))))
   })
   return r
 }
