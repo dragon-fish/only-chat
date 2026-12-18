@@ -54,6 +54,12 @@ describe('messageSegments', () => {
     expect(segments[0]!.kind === 'reasoning' && segments[0]!.text).toBe('')
   })
 
+  it('drops the empty block a gateway appends to close each step', () => {
+    // Gemini over responses: a signature-only reasoning item after every step's calls and answer.
+    const parts = [reasoning('plan'), call('a'), reasoning(''), result('a'), reasoning('write'), text('answer'), reasoning('')]
+    expect(messageSegments(parts).map(s => s.kind)).toEqual(['reasoning', 'tool', 'reasoning', 'text'])
+  })
+
   it('merges a hidden block into readable ones without a stray line break', () => {
     const segments = messageSegments([reasoning(''), reasoning('visible'), reasoning('')])
     expect(segments[0]!.kind === 'reasoning' && segments[0]!.text).toBe('visible')
