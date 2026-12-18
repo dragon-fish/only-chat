@@ -25,6 +25,11 @@ interface Row {
  *
  * Ownership is part of every branch: a conversation or run of another user contributes nothing.
  * An attachment reachable from several places is listed once, where it first appeared.
+ *
+ * `CROSS JOIN` fixes the join order (SQLite never reorders across it): parts are expanded first and each attachment is then found by
+ * its primary key. With a plain JOIN the planner preferred scanning the user's attachments by
+ * `user_id` and re-parsing every message's parts for each one — millions of rows on a long
+ * conversation, seconds per call, enough to overload D1 and fail the writes of a running turn.
  */
 export async function listConversationAssets(db: DB, userId: number, conversationId: number): Promise<ConversationAsset[]> {
   const { results } = await db.$client.prepare(`
@@ -34,8 +39,8 @@ export async function listConversationAssets(db: DB, userId: number, conversatio
            m.created_at AS created_at
       FROM messages m
       JOIN conversations c ON c.id = m.conversation_id AND c.user_id = ?1
-      JOIN json_each(m.parts) p
-      JOIN attachments a ON a.id = json_extract(p.value, '$.attachment_id') AND a.user_id = ?1
+      CROSS JOIN json_each(m.parts) p
+      CROSS JOIN attachments a ON a.id = json_extract(p.value, '$.attachment_id') AND a.user_id = ?1
      WHERE m.conversation_id = ?2
        AND (
          (m.role = 'user' AND json_extract(p.value, '$.type') IN ('image', 'file'))
@@ -46,9 +51,9 @@ export async function listConversationAssets(db: DB, userId: number, conversatio
     SELECT a.id, a.sha256, a.mime, a.size, a.width, a.height, NULL, 'tool', m.created_at
       FROM messages m
       JOIN conversations c ON c.id = m.conversation_id AND c.user_id = ?1
-      JOIN json_each(m.parts) p
-      JOIN json_each(json_extract(p.value, '$.attachments')) x
-      JOIN attachments a ON a.id = x.value AND a.user_id = ?1
+      CROSS JOIN json_each(m.parts) p
+      CROSS JOIN json_each(json_extract(p.value, '$.attachments')) x
+      CROSS JOIN attachments a ON a.id = x.value AND a.user_id = ?1
      WHERE m.conversation_id = ?2
        AND json_extract(p.value, '$.type') IN ('tool_result', 'task_notification')
     UNION ALL
