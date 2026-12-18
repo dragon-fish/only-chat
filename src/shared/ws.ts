@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { isAuthoredParts, PartSchema, PartsSchema } from './parts'
+import { clientMessage, clientPart, isAuthoredParts, PartSchema, PartsSchema } from './parts'
 import {
   MessageSchema, MessageStatusSchema, PersistedStatusSchema, ProjectSchema, ProjectPluginSettingsSchema, ConversationParamsSchema,
   ConversationPluginSettingsSchema, ConversationSchema, UsageSchema, UserSettingsSchema,
@@ -321,6 +321,12 @@ export function parseCommand(raw: string): WsCommand {
   return WsCommandSchema.parse(JSON.parse(raw))
 }
 
+/** Parts leave without their provider state (`clientPart`); everything else as it is. */
 export function encodeEvent(event: WsEvent): string {
-  return JSON.stringify(event)
+  switch (event.type) {
+    case 'snapshot': return JSON.stringify({ ...event, inflight: event.inflight.map(clientMessage) })
+    case 'message.created': return JSON.stringify({ ...event, message: clientMessage(event.message) })
+    case 'message.part': return JSON.stringify({ ...event, part: clientPart(event.part) })
+    default: return JSON.stringify(event)
+  }
 }

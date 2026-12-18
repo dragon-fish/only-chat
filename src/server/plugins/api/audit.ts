@@ -6,6 +6,7 @@ import type { AuditConversationRow, AuditPage, AuditProviderRow, AuditTranscript
 import type { Conversation } from '@/shared/models'
 import { attachments, conversations, messages, models, providerInterfaces, providers, users } from '../../db/schema'
 import { listMessages, toMessage } from '../hub/conversations'
+import { clientMessage } from '@/shared/parts'
 import { resolveEffectiveConfig } from '../hub/effective-config'
 import { getProject } from '../hub/projects'
 import { serveAttachment } from './attachments'
@@ -149,7 +150,7 @@ export function auditRoutes(ctx: Context) {
     // The same resolution a generation runs, minus the per-turn pick nothing stores.
     const resolved = resolveEffectiveConfig({ conversation, project })
     return c.json<AuditTranscript>({
-      conversation: conversation as Conversation, owner: found.owner, messages: rows.map(row => toMessage(row)),
+      conversation: conversation as Conversation, owner: found.owner, messages: rows.map(row => clientMessage(toMessage(row))),
       config: {
         project: project ? { id: project.id, name: project.name } : null,
         systemPrompt: resolved.systemPrompt, params: resolved.params,
