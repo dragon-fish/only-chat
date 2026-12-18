@@ -47,6 +47,11 @@ export function messageSegments(parts: readonly Part[], usage?: Usage | null): M
       case 'reasoning': {
         // An empty block is kept: providers that hide the thinking (encrypted, or summary-only with
         // an empty summary) still open and close one, and dropping it left a long silent wait.
+        // Except one closing a step, after its answer or calls and before their results or the end:
+        // some gateways (Gemini over responses) append one carrying only a signature to every step.
+        // It is no thinking anyone waits on; shown, every reply ends in an empty block, and copying
+        // the answer, which takes what follows the last block, copies nothing.
+        if (part.text.trim() === '' && isStepTrailer(parts, index)) break
         const text = part.text.trim() === '' ? '' : part.text
         const last = segments.at(-1)
         // Merged blocks add up: the reader sees one span of thinking, so it reports one duration.
@@ -94,6 +99,12 @@ export function messageSegments(parts: readonly Part[], usage?: Usage | null): M
   // Answered tools are always followed by another request, even one that came back empty.
   attributeReasoningTokens(reasoningStep, step + (afterResult ? 2 : 1), usage)
   return segments
+}
+
+/** Whether the part at `index` follows the step's output and nothing but its tool results comes after it. */
+function isStepTrailer(parts: readonly Part[], index: number): boolean {
+  const before = parts[index - 1]?.type, after = parts[index + 1]?.type
+  return (before === 'text' || before === 'tool_call') && (after === undefined || after === 'tool_result')
 }
 
 /**

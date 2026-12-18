@@ -7,6 +7,7 @@ interface ConversationExporter { extension: string; mime: string; serialize: (co
 function partMarkdown(message: Message, attachmentUrl: (id: number) => string): string {
   return message.parts.map(part => {
     if (part.type === 'text') return part.text
+    if (part.type === 'reasoning' && part.text.trim() === '') return ''
     if (part.type === 'reasoning') return `<details>\n<summary>思考过程</summary>\n\n${part.text}\n\n</details>`
     if (part.type === 'file') return `[${part.filename || part.mime}](${attachmentUrl(part.attachment_id)})`
     if (part.type === 'image') return `![图片](${attachmentUrl(part.attachment_id)})`
@@ -14,7 +15,7 @@ function partMarkdown(message: Message, attachmentUrl: (id: number) => string): 
     if (part.type === 'checkpoint') return `<details>\n<summary>上下文已压缩</summary>\n\n${part.content}\n\n</details>`
     if (part.type === 'tool_call') return `**工具调用：${part.name}**\n\n\`\`\`json\n${typeof part.args === 'string' ? part.args : JSON.stringify(part.args, null, 2)}\n\`\`\``
     return `**工具结果：${part.name}**\n\n\`\`\`json\n${typeof part.content === 'string' ? part.content : JSON.stringify(part.content, null, 2)}\n\`\`\``
-  }).join('\n\n')
+  }).filter(text => text !== '').join('\n\n')
 }
 
 export const conversationExporters: Record<ExportFormat, ConversationExporter> = {
