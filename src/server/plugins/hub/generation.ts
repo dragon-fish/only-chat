@@ -845,8 +845,12 @@ async function generate(hub: Hub, target: Target, shell: Message, leafMessageId:
     }
     if (flow !== null) handle = tryAcquire(hub, shell.conversation_id)
   }
-  // A continuation takes over whatever was waiting to be said; it reaches the model there.
-  const stash = handle && flow !== 'turn' ? hub.takeStash(shell.id) : []
+  // Taken while the job is still tracked: untracking it drops whatever it holds. A continuation takes it
+  // over and it reaches the model there; otherwise it is said once this turn is over.
+  const leftover = hub.takeStash(shell.id)
+  const continues = handle !== undefined && flow !== 'turn'
+  const stash = continues ? leftover : []
+  const afterTurn = continues ? [] : leftover
 
   try {
     await hub.broadcastGeneration({ type: 'message.done', message_id: shell.id, status, usage, error })
@@ -856,6 +860,7 @@ async function generate(hub: Hub, target: Target, shell: Message, leafMessageId:
   }
   if (finalizeFailure) {
     await handle?.release()
+    if (afterTurn.length > 0) await handBackStash(hub, shell.conversation_id, afterTurn)
     throw finalizeFailure.err
   }
 
@@ -876,10 +881,54 @@ async function generate(hub: Hub, target: Target, shell: Message, leafMessageId:
     await compactAfterRun(hub, target, active, handle, {
       flow, expectedHead: shell.id, pending, source: composeSource(shell.id), logical, stash,
     })
+    if (afterTurn.length > 0) await sayAfterTurn(hub, target, final, afterTurn)
     return
   }
+  // The turn that says it delivers any task that settled meanwhile, between its steps or as it ends.
+  if (afterTurn.length > 0) await sayAfterTurn(hub, target, final, afterTurn)
   // Tasks that settled during this turn but after its last step had nowhere else to go.
-  await deliverTaskNotifications(hub, shell.conversation_id)
+  else await deliverTaskNotifications(hub, shell.conversation_id)
+}
+
+/** Return what was queued to the person's box, for them to send or drop. */
+async function handBackStash(hub: Hub, conversationId: number, parts: Part[]): Promise<void> {
+  await hub.broadcast({ type: 'interject.withdrawn', conversation_id: conversationId, parts })
+    .catch(err => console.error('returning an interjection failed', err))
+}
+
+/**
+ * What was queued during a turn that ended before another step could carry it. Queueing promised to
+ * say it when the model can listen, and a finished turn is that moment: it becomes the person's own
+ * message and starts the next turn, as sending it by hand would. A turn that was stopped, failed, or
+ * waits for the person to answer a tool hands it back to the box instead — sending then would talk
+ * past what is on their screen. Dropping it is never an option: the composer still shows it as
+ * queued, and with the job gone a withdrawal finds nothing and the words vanish.
+ */
+async function sayAfterTurn(hub: Hub, target: Target, ended: Message, parts: Part[]): Promise<void> {
+  const conversationId = ended.conversation_id
+  if (ended.status !== 'done' || awaitsHuman(ended, name => hub.app.tools.human(name) !== undefined)) {
+    return handBackStash(hub, conversationId, parts)
+  }
+  let said: Message
+  try {
+    hub.operations.assertFree(conversationId)
+    const conversation = await getConversation(hub.db, conversationId, hub.userId)
+    if (!conversation) return
+    said = await reserveUserMessage(hub, conversation, conversation.head_message_id, parts)
+  } catch {
+    // Held by an operation, or the head moved because something was sent meanwhile.
+    return handBackStash(hub, conversationId, parts)
+  }
+  logLifecycle('interject.sent', { conversationId, messageId: ended.id, userId: hub.userId, bytes: partsBytes(parts) })
+  await hub.broadcast({ type: 'interject.stash', conversation_id: conversationId, parts: [] })
+  const next = await resolveTarget(hub, {
+    conversationId,
+    // The per-turn model is chosen by the client; the turn it was said during stands in for it.
+    fallbackModel: { provider_id: target.provider.id, model_id: target.model.model_id },
+    firstParts: parts,
+  })
+  const start = await checkpointBeforeTurn(hub, next, said.id)
+  await startReply(hub, next, start, parentId => openReservedAssistantShell(hub, next, parentId))
 }
 
 /**
