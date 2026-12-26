@@ -12,6 +12,40 @@ export interface McpToolList {
 export interface McpDeps {
   store: McpServerStore
   kv: KVNamespace
+  /** Present in the UserHub, where one user's conversations run side by side. */
+  refreshes?: TokenRefreshes
+}
+
+interface RefreshOutcome { at: number, response: Promise<{ status: number, body: string }> }
+/** Token refreshes by the refresh token they spend. */
+export type TokenRefreshes = Map<string, RefreshOutcome>
+
+/** Longer than it takes the conversation that refreshed to store the new tokens. */
+const REFRESH_SHARED_MS = 60_000
+
+/**
+ * Conversations that find the same access token expired share one refresh. A refresh token that
+ * rotates is good for one use, and a second use revokes the authorization.
+ */
+export function sharedRefreshFetch(refreshes: TokenRefreshes): typeof fetch {
+  return async (input, init) => {
+    const form = init?.body
+    const token = form instanceof URLSearchParams && form.get('grant_type') === 'refresh_token' ? form.get('refresh_token') : null
+    if (token === null) return mcpFetch(input, init)
+    const now = Date.now()
+    for (const [key, entry] of refreshes) if (now - entry.at > REFRESH_SHARED_MS) refreshes.delete(key)
+    const key = `${input instanceof Request ? input.url : input} ${token}`
+    let entry = refreshes.get(key)
+    if (!entry) {
+      entry = { at: now, response: mcpFetch(input, init).then(async response => ({ status: response.status, body: await response.text() })) }
+      refreshes.set(key, entry)
+      // Only an answer is worth sharing; a server that could not be reached may be asked again.
+      const forget = () => refreshes.delete(key)
+      entry.response.then(({ status }) => { if (status >= 500) forget() }, forget)
+    }
+    const { status, body } = await entry.response
+    return new Response(body, { status, headers: { 'content-type': 'application/json' } })
+  }
 }
 
 type MCPTransportConfigWithFetch = Extract<MCPClientConfig['transport'], { url: string }> & { fetch: typeof fetch }
@@ -76,7 +110,7 @@ export async function openMcpClient(deps: McpDeps, row: McpServerRow, mode: McpO
       headers: await deps.store.requestHeaders(row),
       authProvider: new McpOAuthProvider(deps.store, row, mode),
       // Not in the SDK's config type, but its transports take it and discovery inherits it.
-      fetch: mcpFetch,
+      fetch: deps.refreshes ? sharedRefreshFetch(deps.refreshes) : mcpFetch,
     } as MCPTransportConfigWithFetch,
     clientName: 'only-chat',
     initializationOptions: { timeout: CONNECT_TIMEOUT_MS, signal },

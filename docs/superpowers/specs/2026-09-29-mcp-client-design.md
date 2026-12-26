@@ -111,6 +111,7 @@
 - 核心新增事件 `generation/settled`（`src/server/cordis.d.ts`），在 `generation.ts` 的收尾处无论成功、失败或中止都触发一次，参数为本轮的 `GenerationTurn`。插件在此关闭本轮建立的所有连接。
 - 单次 `tools/call` 超时 60 秒；`ToolContext.signal` 中止时一并取消。
 - `authProvider` 是插件实现的 `OAuthClientProvider`，读写 `mcp_servers.oauth`。SDK 在调用中自动刷新过期 token 并经 `saveTokens` 写回。
+- refresh token 可能只能用一次，重复使用会让授权服务器撤销整个授权。因此每次取 token 都重新读库，同一个 UserHub 里同时发现过期的对话共用一次刷新。
 - 地址只接受 `https://`；开发环境（`import.meta.env.DEV`）另外允许 `http://localhost` 与 `http://127.0.0.1`。
 
 ## 7. 错误
@@ -130,7 +131,7 @@
 ## 8. OAuth
 
 1. 添加或测试连接时服务返回 401 且可发现授权元数据，状态记为 `needs_auth`，设置页显示「授权」。
-2. 用户点「授权」：Worker 调 `auth(provider, { serverUrl })`。SDK 发现受保护资源与授权服务器元数据，必要时动态注册客户端；注册信息与授权服务器信息经 provider 加密存入 `oauth`。provider 的 `redirectToAuthorization` 把授权地址交回接口，`saveCodeVerifier` 与 `state` 写入 KV `mcp-oauth:<state>`。前端在新窗口打开授权地址。
+2. 用户点「授权」：Worker 先确定要申请的 scope：401 指明的，否则受保护资源声明的；授权服务器支持 `offline_access` 时一并申请，许多服务只在申请了它时才发 refresh token。已注册的客户端不含所需 scope 时重新注册。然后调 `auth(provider, { serverUrl, scope })`。SDK 发现受保护资源与授权服务器元数据，必要时动态注册客户端；注册信息与授权服务器信息经 provider 加密存入 `oauth`。provider 的 `redirectToAuthorization` 把授权地址交回接口，`saveCodeVerifier` 与 `state` 写入 KV `mcp-oauth:<state>`。前端在新窗口打开授权地址。
 3. 回调 `GET /api/plugins/mcp/oauth/callback`：在会话校验之后（新窗口同站，带 cookie）。以 `state` 取 KV 记录，校验其 `userId` 与当前用户一致，调 `auth(provider, { serverUrl, authorizationCode, callbackState })` 换取 token 并存储，`config_version` 加一，状态置 `ok`，删除 KV 记录。页面提示「授权完成，可以关闭此窗口」，并以 `BroadcastChannel` 通知设置页刷新。
 4. 回调地址由当次请求的 origin 拼出，不来自配置。
 5. `state` 缺失、过期或属于别的用户时拒绝，不写任何数据。

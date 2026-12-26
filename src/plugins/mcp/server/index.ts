@@ -10,7 +10,7 @@ import {
   type McpCallToolInput, type McpCallToolOutput, type McpListServicesOutput, type McpListToolsOutput,
   type McpServiceSummary, type McpToolError,
 } from '../shared'
-import { classifyMcpError, mcpToolList, openMcpClient, withMcpStatus, type McpDeps, type McpToolList } from './connection'
+import { classifyMcpError, mcpToolList, openMcpClient, withMcpStatus, type McpDeps, type McpToolList, type TokenRefreshes } from './connection'
 import { mapCallResult, type DecodedImage } from './results'
 import { McpServerStore } from './store'
 import { whileOffered } from '@/server/plugins/prompt-sections'
@@ -78,8 +78,13 @@ function visibleTools(row: McpServerRow, list: McpToolList): McpToolList['tools'
   return list.tools.filter(entry => !row.disabled_tools.includes(entry.name))
 }
 
+/** Per hub: a promise from one Durable Object may not be awaited in another sharing its isolate. */
+const refreshesByHub = new WeakMap<Context, TokenRefreshes>()
+
 function depsFor(ctx: Context, runtime: ToolContext): McpDeps {
-  return { store: new McpServerStore(runtime.db, ctx.env.KEY_ENCRYPTION_SECRET, import.meta.env.DEV), kv: ctx.env.KV }
+  let refreshes = refreshesByHub.get(ctx)
+  if (!refreshes) refreshesByHub.set(ctx, refreshes = new Map())
+  return { refreshes, store: new McpServerStore(runtime.db, ctx.env.KEY_ENCRYPTION_SECRET, import.meta.env.DEV), kv: ctx.env.KV }
 }
 
 async function enabledServer(deps: McpDeps, userId: number, serviceId: string): Promise<McpServerRow | McpToolError> {

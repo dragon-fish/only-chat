@@ -11,6 +11,17 @@ export interface FakeMcpServer {
   requireBearer: string | null
   /** When set, MCP requests whose header does not match get 401. */
   requireHeader: { name: string, value: string } | null
+  /** What the authorization server says it can grant; absent from its metadata when null. */
+  scopesSupported: string[] | null
+  /** The scope a 401 names, when it names one. */
+  challengeScope: string | null
+  /** Bodies posted to the registration endpoint. */
+  registrations: Array<Record<string, unknown>>
+  /**
+   * When set, refresh tokens are good for one use: each refresh replaces both tokens, and using a
+   * spent one revokes everything, as better-auth's provider does.
+   */
+  rotating: { access: string, refresh: string | null, count: number } | null
 }
 
 export const FAKE_ORIGIN = 'https://mcp.fake.test'
@@ -32,6 +43,10 @@ export function fakeMcpServer(): FakeMcpServer {
     calls: [],
     requireBearer: null,
     requireHeader: null,
+    scopesSupported: null,
+    challengeScope: null,
+    registrations: [],
+    rotating: null,
     async fetch(input, init) {
       const request = new Request(input, init)
       const url = new URL(request.url)
@@ -50,16 +65,29 @@ export function fakeMcpServer(): FakeMcpServer {
           code_challenge_methods_supported: ['S256'],
           grant_types_supported: ['authorization_code', 'refresh_token'],
           token_endpoint_auth_methods_supported: ['none'],
+          ...(server.scopesSupported ? { scopes_supported: server.scopesSupported } : {}),
         })
       }
       if (url.pathname === '/register') {
         const body = await request.json() as Record<string, unknown>
+        server.registrations.push(body)
         return Response.json({ ...body, client_id: 'fake-client' }, { status: 201 })
       }
       if (url.pathname === '/token') {
         const form = new URLSearchParams(await request.text())
         if (form.get('grant_type') === 'authorization_code' && form.get('code') === 'good-code' && form.get('code_verifier')) {
-          return Response.json({ access_token: 'fake-access', token_type: 'Bearer', refresh_token: 'fake-refresh', expires_in: 3600 })
+          return Response.json({ access_token: 'fake-access', token_type: 'Bearer', refresh_token: server.rotating?.refresh ?? 'fake-refresh', expires_in: 3600 })
+        }
+        if (form.get('grant_type') === 'refresh_token' && server.rotating) {
+          const current = server.rotating
+          if (form.get('refresh_token') === current.refresh) {
+            current.count++
+            current.access = `access-${current.count}`
+            current.refresh = crypto.randomUUID()
+            return Response.json({ access_token: current.access, token_type: 'Bearer', refresh_token: current.refresh, expires_in: 3600 })
+          }
+          current.access = 'revoked'
+          current.refresh = null
         }
         return Response.json({ error: 'invalid_grant' }, { status: 400 })
       }
@@ -67,8 +95,10 @@ export function fakeMcpServer(): FakeMcpServer {
       if (url.pathname !== '/mcp') return new Response('not found', { status: 404 })
 
       server.requests.push({ headers: request.headers })
-      if (server.requireBearer && request.headers.get('authorization') !== `Bearer ${server.requireBearer}`) {
-        return new Response('unauthorized', { status: 401, headers: { 'www-authenticate': `Bearer resource_metadata="${FAKE_ORIGIN}/.well-known/oauth-protected-resource"` } })
+      const bearer = server.rotating?.access ?? server.requireBearer
+      if (bearer && request.headers.get('authorization') !== `Bearer ${bearer}`) {
+        const scope = server.challengeScope ? `, scope="${server.challengeScope}"` : ''
+        return new Response('unauthorized', { status: 401, headers: { 'www-authenticate': `Bearer resource_metadata="${FAKE_ORIGIN}/.well-known/oauth-protected-resource"${scope}` } })
       }
       if (server.requireHeader && request.headers.get(server.requireHeader.name) !== server.requireHeader.value) {
         return new Response('unauthorized', { status: 401 })

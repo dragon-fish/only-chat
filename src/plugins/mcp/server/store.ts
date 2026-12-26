@@ -122,6 +122,12 @@ export class McpServerStore {
     return row.oauth === null ? null : JSON.parse(await decryptSecret(this.secret, row.oauth)) as T
   }
 
+  /** Brings `row.oauth` up to date; the row may have been read long ago. */
+  async reloadOAuth(row: McpServerRow): Promise<void> {
+    const [stored] = await this.db.select({ oauth: mcpServers.oauth }).from(mcpServers).where(eq(mcpServers.id, row.id)).limit(1)
+    row.oauth = stored?.oauth ?? null
+  }
+
   async writeOAuth(row: McpServerRow, value: unknown | null): Promise<void> {
     const oauth = value === null ? null : await encryptSecret(this.secret, JSON.stringify(value))
     await this.db.update(mcpServers).set({ oauth }).where(eq(mcpServers.id, row.id))

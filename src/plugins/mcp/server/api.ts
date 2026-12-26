@@ -7,6 +7,7 @@ import { McpServerCreateSchema, McpServerPatchSchema, type McpToolsResponse } fr
 import { MCP_PLUGIN_ID } from '../shared'
 import { classifyMcpError, mcpFetch, mcpToolList, type McpDeps } from './connection'
 import { McpOAuthProvider, oauthStateKey, type PendingMcpAuthorization } from './oauth'
+import { authorizationScope } from './oauth-scope'
 import { McpInputError, McpServerStore, mcpServerView } from './store'
 
 const CALLBACK_PATH = `/api/plugins/${MCP_PLUGIN_ID}/oauth/callback`
@@ -109,9 +110,10 @@ export function mcpRoutes(ctx: Context) {
     if (!row) return c.json({ error: '找不到这个 MCP 服务。' }, 404)
     // Derived from this request, never configured: a pinned origin would send local sign-ins to production.
     const redirectUrl = new URL(CALLBACK_PATH, c.req.url).toString()
-    const provider = new McpOAuthProvider(store, row, { kind: 'authorize', redirectUrl, kv: ctx.env.KV, userId: row.user_id })
     try {
-      const result = await auth(provider, { serverUrl: row.url, fetchFn: mcpFetch })
+      const scope = await authorizationScope(row.url, mcpFetch)
+      const provider = new McpOAuthProvider(store, row, { kind: 'authorize', redirectUrl, kv: ctx.env.KV, userId: row.user_id, scope })
+      const result = await auth(provider, { serverUrl: row.url, scope, fetchFn: mcpFetch })
       if (result === 'AUTHORIZED') {
         const bumped = await store.bumpVersion(row)
         await probe(deps, bumped)

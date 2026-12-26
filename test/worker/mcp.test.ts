@@ -117,6 +117,27 @@ describe('MCP OAuth', () => {
     expect(await env.KV.get(oauthStateKey(state))).toBeNull()
   })
 
+  it('asks for offline access when the authorization server can grant it', async () => {
+    server.requireBearer = 'fake-access'
+    server.challengeScope = 'content'
+    server.scopesSupported = ['openid', 'offline_access', 'content']
+    const created = await createServer()
+    const started = await (await request('POST', `/servers/${created.key}/authorize`)).json() as { authorization_url: string }
+    expect(new URL(started.authorization_url).searchParams.get('scope')).toBe('content offline_access')
+    expect(server.registrations).toMatchObject([{ scope: 'content offline_access' }])
+  })
+
+  it('registers again when the stored client may not ask for offline access', async () => {
+    server.requireBearer = 'fake-access'
+    server.challengeScope = 'content'
+    const created = await createServer()
+    await request('POST', `/servers/${created.key}/authorize`)
+    server.scopesSupported = ['offline_access', 'content']
+    await request('POST', `/servers/${created.key}/authorize`)
+    await request('POST', `/servers/${created.key}/authorize`)
+    expect(server.registrations.map(client => client.scope)).toEqual(['content', 'content offline_access'])
+  })
+
   it('refuses a callback whose state belongs to another account', async () => {
     const created = await createServer()
     await env.KV.put(oauthStateKey('foreign'), JSON.stringify({ userId: userId + 1000, key: created.key, codeVerifier: 'v' }))
@@ -171,5 +192,35 @@ describe('MCP tools', () => {
     expect(await run(call, { service_id: created.key, tool_name: 'nope', params: {} })).toMatchObject({ error: 'TOOL_NOT_FOUND' })
     expect(await run(call, { service_id: 'missing1', tool_name: 'search', params: {} })).toMatchObject({ error: 'SERVICE_NOT_FOUND' })
     expect(server.calls).toEqual([])
+  })
+
+  /** An authorized server whose access token has since expired. */
+  async function expiredServer() {
+    server.rotating = { access: 'fake-access', refresh: crypto.randomUUID(), count: 0 }
+    const created = await createServer()
+    const started = await (await request('POST', `/servers/${created.key}/authorize`)).json() as { authorization_url: string }
+    const state = new URL(started.authorization_url).searchParams.get('state')!
+    await authenticatedFetch(new Request(`https://chat.test${API}/oauth/callback?code=good-code&state=${state}`))
+    server.rotating.access = 'expired'
+    return created
+  }
+  const search = (tools: ToolContext, key: string) =>
+    run(callToolTool(ctx, tools), { service_id: key, tool_name: 'search', params: {} })
+
+  it('spends a refresh token once when two conversations find it expired together', async () => {
+    const created = await expiredServer()
+    const results = await Promise.all([search(runtime(), created.key), search(runtime(), created.key)])
+    expect(results).toMatchObject([{ text: 'found: page-1' }, { text: 'found: page-1' }])
+    expect(server.rotating!.count).toBe(1)
+  })
+
+  it('refreshes with the tokens another conversation stored since this one connected', async () => {
+    const created = await expiredServer()
+    const long = runtime()
+    await search(long, created.key)
+    server.rotating!.access = 'expired-again'
+    await search(runtime(), created.key)
+    server.rotating!.access = 'expired-once-more'
+    expect(await search(long, created.key)).toMatchObject({ text: 'found: page-1' })
   })
 })
